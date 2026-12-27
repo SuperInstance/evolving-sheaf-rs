@@ -1,6 +1,6 @@
+use crate::flow::FlowFn;
 use crate::graph::Graph;
 use crate::sheaf::SheafConfig;
-use crate::flow::FlowFn;
 use nalgebra::DMatrix;
 
 /// Computed spectrum at a single time point.
@@ -32,12 +32,7 @@ impl Spectrum {
 /// The Laplacian is built as:
 ///   L[i,i] += r², L[j,j] += r², L[i,j] -= r², L[j,i] -= r²
 /// for each edge (i,j) with restriction r = cfg.eval_restriction(flow(e, t)) * weight.
-pub fn compute_spectrum(
-    g: &Graph,
-    cfg: &SheafConfig,
-    flow: FlowFn,
-    t: f64,
-) -> Spectrum {
+pub fn compute_spectrum(g: &Graph, cfg: &SheafConfig, flow: FlowFn, t: f64) -> Spectrum {
     let n = g.n_vertices;
     let mut laplacian = DMatrix::<f64>::zeros(n, n);
 
@@ -170,9 +165,20 @@ mod tests {
         let sp = compute_spectrum(&g, &cfg, flow_constant, 0.0);
 
         assert_eq!(sp.n_eigenvalues(), 4);
-        assert!((sp.eigenvalues[0] - 0.0).abs() < TOL, "kernel eigenvalue ~ 0");
-        assert!((sp.lambda1 - 2.0).abs() < TOL, "λ₁ ≈ 2.0 for C4, got {}", sp.lambda1);
-        assert!((sp.max_eigenvalue - 4.0).abs() < TOL, "λ_max ≈ 4.0, got {}", sp.max_eigenvalue);
+        assert!(
+            (sp.eigenvalues[0] - 0.0).abs() < TOL,
+            "kernel eigenvalue ~ 0"
+        );
+        assert!(
+            (sp.lambda1 - 2.0).abs() < TOL,
+            "λ₁ ≈ 2.0 for C4, got {}",
+            sp.lambda1
+        );
+        assert!(
+            (sp.max_eigenvalue - 4.0).abs() < TOL,
+            "λ_max ≈ 4.0, got {}",
+            sp.max_eigenvalue
+        );
     }
 
     #[test]
@@ -181,7 +187,11 @@ mod tests {
         let cfg = SheafConfig::static_sheaf(2.0);
         let sp = compute_spectrum(&g, &cfg, flow_constant, 0.0);
         // 4 edges, R=2: trace = 4 * 2 * 4 = 32
-        assert!((sp.trace - 32.0).abs() < 0.5, "trace ≈ 32, got {}", sp.trace);
+        assert!(
+            (sp.trace - 32.0).abs() < 0.5,
+            "trace ≈ 32, got {}",
+            sp.trace
+        );
     }
 
     #[test]
@@ -190,7 +200,11 @@ mod tests {
         let sp1 = compute_spectrum(&g, &SheafConfig::static_sheaf(1.0), flow_constant, 0.0);
         let sp2 = compute_spectrum(&g, &SheafConfig::static_sheaf(2.0), flow_constant, 0.0);
         let ratio = sp2.lambda1 / sp1.lambda1;
-        assert!((ratio - 4.0).abs() < 0.1, "gap scales as R₀²: ratio={}", ratio);
+        assert!(
+            (ratio - 4.0).abs() < 0.1,
+            "gap scales as R₀²: ratio={}",
+            ratio
+        );
     }
 
     #[test]
@@ -204,8 +218,11 @@ mod tests {
             })
             .collect();
         for i in 1..5 {
-            assert!((gaps[i] - gaps[0]).abs() < 0.001,
-                "static gap constant over time: i={}", i);
+            assert!(
+                (gaps[i] - gaps[0]).abs() < 0.001,
+                "static gap constant over time: i={}",
+                i
+            );
         }
     }
 
@@ -259,23 +276,44 @@ mod tests {
     #[test]
     fn test_linear_gap_differs_from_static() {
         let g = Graph::cycle(4);
-        let ss = compute_spectrum(&g, &SheafConfig::static_sheaf(1.0),
-                                  crate::flow::flow_sinusoidal, 5.0);
-        let ls = compute_spectrum(&g, &SheafConfig::linear(1.0, 0.5),
-                                  crate::flow::flow_sinusoidal, 5.0);
-        assert!((ls.lambda1 - ss.lambda1).abs() > 0.01,
-                "linear evolving gap differs from static: diff={}",
-                (ls.lambda1 - ss.lambda1).abs());
+        let ss = compute_spectrum(
+            &g,
+            &SheafConfig::static_sheaf(1.0),
+            crate::flow::flow_sinusoidal,
+            5.0,
+        );
+        let ls = compute_spectrum(
+            &g,
+            &SheafConfig::linear(1.0, 0.5),
+            crate::flow::flow_sinusoidal,
+            5.0,
+        );
+        assert!(
+            (ls.lambda1 - ss.lambda1).abs() > 0.01,
+            "linear evolving gap differs from static: diff={}",
+            (ls.lambda1 - ss.lambda1).abs()
+        );
     }
 
     #[test]
     fn test_linear_alpha_zero_equals_static() {
         let g = Graph::cycle(4);
-        let ss = compute_spectrum(&g, &SheafConfig::static_sheaf(1.0),
-                                  crate::flow::flow_sinusoidal, 3.0);
-        let ls = compute_spectrum(&g, &SheafConfig::linear(1.0, 0.0),
-                                  crate::flow::flow_sinusoidal, 3.0);
-        assert!((ss.lambda1 - ls.lambda1).abs() < 0.001, "α=0 → same as static");
+        let ss = compute_spectrum(
+            &g,
+            &SheafConfig::static_sheaf(1.0),
+            crate::flow::flow_sinusoidal,
+            3.0,
+        );
+        let ls = compute_spectrum(
+            &g,
+            &SheafConfig::linear(1.0, 0.0),
+            crate::flow::flow_sinusoidal,
+            3.0,
+        );
+        assert!(
+            (ss.lambda1 - ls.lambda1).abs() < 0.001,
+            "α=0 → same as static"
+        );
     }
 
     #[test]
@@ -300,8 +338,10 @@ mod tests {
         let cfg = SheafConfig::static_sheaf(1.0);
         let sp = compute_spectrum(&g, &cfg, flow_constant, 0.0);
         for i in 1..sp.n_eigenvalues() {
-            assert!(sp.eigenvalues[i - 1] <= sp.eigenvalues[i] + 1e-10,
-                    "eigenvalues sorted ascending");
+            assert!(
+                sp.eigenvalues[i - 1] <= sp.eigenvalues[i] + 1e-10,
+                "eigenvalues sorted ascending"
+            );
         }
     }
 
@@ -324,8 +364,12 @@ mod tests {
         // Upper and lower parts should match
         for i in 0..n {
             for j in 0..n {
-                assert!((lap[(i, j)] - lap[(j, i)]).abs() < 1e-12,
-                        "Laplacian symmetric at ({},{})", i, j);
+                assert!(
+                    (lap[(i, j)] - lap[(j, i)]).abs() < 1e-12,
+                    "Laplacian symmetric at ({},{})",
+                    i,
+                    j
+                );
             }
         }
     }

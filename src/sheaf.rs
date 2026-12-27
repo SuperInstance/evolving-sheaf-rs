@@ -1,5 +1,3 @@
-
-
 /// Evolution mode for the sheaf's restriction maps.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum EvolutionMode {

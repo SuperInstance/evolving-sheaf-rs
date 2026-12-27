@@ -12,19 +12,19 @@
 //! depend on restriction maps. Restriction maps may be static (theorem holds) or dynamic
 //! (gap decreases — research!).
 
+pub mod flow;
 pub mod graph;
 pub mod sheaf;
-pub mod flow;
 pub mod spectrum;
-pub mod trajectory;
 pub mod stability;
+pub mod trajectory;
 
+pub use flow::*;
 pub use graph::*;
 pub use sheaf::*;
-pub use flow::*;
 pub use spectrum::*;
-pub use trajectory::*;
 pub use stability::*;
+pub use trajectory::*;
 
 /// Version of the evolving-sheaf library.
 pub const VERSION: &str = "0.1.0";

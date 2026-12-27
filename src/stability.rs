@@ -1,6 +1,6 @@
+use crate::flow::FlowFn;
 use crate::graph::Graph;
 use crate::sheaf::SheafConfig;
-use crate::flow::FlowFn;
 use crate::spectrum::compute_spectrum;
 
 /// A 2D stability map of spectral gap over (coupling_alpha, time) grid.
@@ -33,10 +33,14 @@ impl StabilityMap {
     /// Compute the total variation for each alpha row.
     pub fn row_variation(&self) -> Vec<f64> {
         let n_t = self.n_times();
-        self.alphas.iter().enumerate().map(|(i, _)| {
-            let base = self.get(i, 0);
-            (1..n_t).map(|j| (self.get(i, j) - base).abs()).sum()
-        }).collect()
+        self.alphas
+            .iter()
+            .enumerate()
+            .map(|(i, _)| {
+                let base = self.get(i, 0);
+                (1..n_t).map(|j| (self.get(i, j) - base).abs()).sum()
+            })
+            .collect()
     }
 }
 
@@ -80,8 +84,8 @@ pub fn stability_map(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::Graph;
     use crate::flow::*;
+    use crate::graph::Graph;
     use crate::sheaf::SheafConfig;
 
     #[test]
@@ -117,8 +121,12 @@ mod tests {
 
         let sm = stability_map(&g, &cfg, flow_sinusoidal, &alphas, &times);
 
-        let var0 = (1..4).map(|j| (sm.get(0, j) - sm.get(0, 0)).abs()).sum::<f64>();
-        let var1 = (1..4).map(|j| (sm.get(1, j) - sm.get(1, 0)).abs()).sum::<f64>();
+        let var0 = (1..4)
+            .map(|j| (sm.get(0, j) - sm.get(0, 0)).abs())
+            .sum::<f64>();
+        let var1 = (1..4)
+            .map(|j| (sm.get(1, j) - sm.get(1, 0)).abs())
+            .sum::<f64>();
 
         assert!(var0 < 0.01, "α=0: no variation");
         assert!(var1 > var0, "α=2: more variation than α=0");

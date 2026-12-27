@@ -16,7 +16,11 @@ pub fn flow_pulse(edge: usize, t: f64) -> f64 {
     let period = 4.0;
     let phase = t.rem_euclid(period);
     let pw = 0.3 + 0.05 * (edge % 5) as f64;
-    if phase < pw { 3.0 } else { 0.5 }
+    if phase < pw {
+        3.0
+    } else {
+        0.5
+    }
 }
 
 /// A deterministic "random" walk based on a hash-like seed.

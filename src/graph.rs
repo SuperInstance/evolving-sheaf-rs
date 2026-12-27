@@ -1,5 +1,3 @@
-
-
 /// A directed edge in the graph.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Edge {
@@ -34,18 +32,14 @@ impl Graph {
 
     /// Build a cycle graph C_n.
     pub fn cycle(n: usize) -> Self {
-        let edges: Vec<Edge> = (0..n)
-            .map(|i| Edge::new(i, (i + 1) % n, 1.0))
-            .collect();
+        let edges: Vec<Edge> = (0..n).map(|i| Edge::new(i, (i + 1) % n, 1.0)).collect();
         Graph::new(n, edges)
     }
 
     /// Build a path graph P_n.
     pub fn path(n: usize) -> Self {
         assert!(n >= 2, "path graph needs at least 2 vertices");
-        let edges: Vec<Edge> = (0..n - 1)
-            .map(|i| Edge::new(i, i + 1, 1.0))
-            .collect();
+        let edges: Vec<Edge> = (0..n - 1).map(|i| Edge::new(i, i + 1, 1.0)).collect();
         Graph::new(n, edges)
     }
 
@@ -75,7 +69,6 @@ impl Graph {
         }
         Graph::new(n, edges)
     }
-
 }
 
 #[cfg(test)]
