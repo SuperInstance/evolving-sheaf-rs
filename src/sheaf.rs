@@ -133,9 +133,9 @@ mod tests {
 
     #[test]
     fn test_eval_static() {
-        let cfg = SheafConfig::static_sheaf(3.14);
+        let cfg = SheafConfig::static_sheaf(3.25);
         let r = cfg.eval_restriction(5.0);
-        assert!((r - 3.14).abs() < 1e-6, "static R = R₀");
+        assert!((r - 3.25).abs() < 1e-6, "static R = R₀");
     }
 
     #[test]

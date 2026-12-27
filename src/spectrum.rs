@@ -35,42 +35,58 @@ impl Spectrum {
 pub fn compute_spectrum(g: &Graph, cfg: &SheafConfig, flow: FlowFn, t: f64) -> Spectrum {
     let n = g.n_vertices;
     let mut laplacian = DMatrix::<f64>::zeros(n, n);
+    // Joined vertex groups, to count the components exactly.
+    let mut parent: Vec<usize> = (0..n).collect();
+    let mut components = n;
 
     for (e_idx, edge) in g.edges.iter().enumerate() {
         let i = edge.src;
         let j = edge.dst;
+        if i >= n || j >= n {
+            return unknown(t);
+        }
         let e_energy = flow(e_idx, t);
         let r = cfg.eval_restriction(e_energy) * edge.weight;
+        let r2 = r * r;
+        if !r2.is_finite() {
+            return unknown(t);
+        }
 
-        laplacian[(i, i)] += r * r;
-        laplacian[(j, j)] += r * r;
-        laplacian[(i, j)] -= r * r;
-        laplacian[(j, i)] -= r * r;
-    }
+        laplacian[(i, i)] += r2;
+        laplacian[(j, j)] += r2;
+        laplacian[(i, j)] -= r2;
+        laplacian[(j, i)] -= r2;
 
-    // Use Jacobi rotation for symmetric eigenvalue decomposition
-    let eigenvalues = jacobi_eigenvalues(&laplacian, 100 * n);
-    let max_eigenvalue = eigenvalues[n - 1];
-    let trace: f64 = eigenvalues.iter().sum();
-
-    // Find λ₁ = smallest nonzero eigenvalue, λ₂ = second nonzero
-    let mut lambda1 = -1.0;
-    let mut lambda2 = -1.0;
-    let mut found = false;
-    for &ev in &eigenvalues {
-        if ev > 1e-10 {
-            if !found {
-                lambda1 = ev;
-                found = true;
-            } else {
-                lambda2 = ev;
-                break;
+        if r2 > 0.0 {
+            let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+            if a != b {
+                parent[a] = b;
+                components -= 1;
             }
         }
     }
-    if lambda2 < 0.0 {
-        lambda2 = lambda1;
-    }
+
+    let Some(eigenvalues) = jacobi_eigenvalues(&laplacian) else {
+        return unknown(t);
+    };
+    let max_eigenvalue = eigenvalues.last().copied().unwrap_or(f64::NAN);
+    let trace: f64 = eigenvalues.iter().sum();
+
+    // The second smallest eigenvalue, zero exactly when the graph is in pieces.
+    let lambda1 = if n < 2 {
+        f64::NAN
+    } else if components > 1 {
+        0.0
+    } else {
+        eigenvalues[1].max(0.0)
+    };
+    let lambda2 = if n < 3 {
+        lambda1
+    } else if components > 2 {
+        0.0
+    } else {
+        eigenvalues[2].max(0.0)
+    };
 
     Spectrum {
         t,
@@ -82,72 +98,85 @@ pub fn compute_spectrum(g: &Graph, cfg: &SheafConfig, flow: FlowFn, t: f64) -> S
     }
 }
 
-/// Jacobi rotation eigenvalue solver for symmetric matrices.
-///
-/// Iteratively zeroes out off-diagonal elements using Givens rotations.
-fn jacobi_eigenvalues(mat: &DMatrix<f64>, max_sweeps: usize) -> Vec<f64> {
+/// "Not known": returned for an edge that names a missing vertex, a
+/// non-finite weight, or a solver that did not converge.
+fn unknown(t: f64) -> Spectrum {
+    Spectrum {
+        t,
+        eigenvalues: Vec::new(),
+        lambda1: f64::NAN,
+        lambda2: f64::NAN,
+        max_eigenvalue: f64::NAN,
+        trace: f64::NAN,
+    }
+}
+
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+/// Cyclic Jacobi method. Returns the eigenvalues in ascending order, or `None`
+/// if the off-diagonal part has not vanished after 100 sweeps.
+fn jacobi_eigenvalues(mat: &DMatrix<f64>) -> Option<Vec<f64>> {
     let n = mat.nrows();
     let mut a = mat.clone();
+    let limit = 1e-14 * a.amax();
 
-    for _sweep in 0..max_sweeps {
-        // Find the largest off-diagonal element (above diagonal)
-        let mut max_off = 0.0;
-        let mut p = 0;
-        let mut q = 1;
-        for i in 0..n {
-            for j in (i + 1)..n {
-                let val = a[(i, j)].abs();
-                if val > max_off {
-                    max_off = val;
-                    p = i;
-                    q = j;
+    let mut converged = false;
+    for _sweep in 0..100 {
+        let mut rotated = false;
+        for p in 0..n {
+            for q in (p + 1)..n {
+                let apq = a[(p, q)];
+                if apq.abs() <= limit {
+                    continue;
                 }
+                rotated = true;
+
+                let app = a[(p, p)];
+                let aqq = a[(q, q)];
+                let theta = if app == aqq {
+                    std::f64::consts::FRAC_PI_4
+                } else {
+                    0.5 * (2.0 * apq / (app - aqq)).atan()
+                };
+                let c = theta.cos();
+                let s = theta.sin();
+
+                for i in 0..n {
+                    if i == p || i == q {
+                        continue;
+                    }
+                    let mip = a[(i, p)];
+                    let miq = a[(i, q)];
+                    a[(i, p)] = c * mip + s * miq;
+                    a[(p, i)] = a[(i, p)];
+                    a[(i, q)] = -s * mip + c * miq;
+                    a[(q, i)] = a[(i, q)];
+                }
+
+                a[(p, p)] = c * c * app + 2.0 * s * c * apq + s * s * aqq;
+                a[(q, q)] = s * s * app - 2.0 * s * c * apq + c * c * aqq;
+                a[(p, q)] = 0.0;
+                a[(q, p)] = 0.0;
             }
         }
-
-        if max_off < 1e-14 * n as f64 {
+        if !rotated {
+            converged = true;
             break;
         }
-
-        // Compute rotation angle
-        let app = a[(p, p)];
-        let aqq = a[(q, q)];
-        let apq = a[(p, q)];
-        let theta = if (app - aqq).abs() < 1e-30 {
-            std::f64::consts::FRAC_PI_4
-        } else {
-            0.5 * (2.0 * apq / (app - aqq)).atan()
-        };
-
-        let c = theta.cos();
-        let s = theta.sin();
-
-        // Apply rotation: A' = G^T A G
-        for i in 0..n {
-            if i == p || i == q {
-                continue;
-            }
-            let mip = a[(i, p)];
-            let miq = a[(i, q)];
-            a[(i, p)] = c * mip + s * miq;
-            a[(p, i)] = a[(i, p)];
-            a[(i, q)] = -s * mip + c * miq;
-            a[(q, i)] = a[(i, q)];
-        }
-
-        let new_pp = c * c * app + 2.0 * s * c * apq + s * s * aqq;
-        let new_qq = s * s * app - 2.0 * s * c * apq + c * c * aqq;
-
-        a[(p, p)] = new_pp;
-        a[(q, q)] = new_qq;
-        a[(p, q)] = 0.0;
-        a[(q, p)] = 0.0;
+    }
+    if !converged {
+        return None;
     }
 
-    // Extract diagonal and sort
     let mut evals: Vec<f64> = (0..n).map(|i| a[(i, i)]).collect();
-    evals.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    evals
+    evals.sort_by(f64::total_cmp);
+    Some(evals)
 }
 
 #[cfg(test)]

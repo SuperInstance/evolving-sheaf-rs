@@ -27,6 +27,9 @@ impl StabilityMap {
 
     /// Get the gap value at (alpha_idx, time_idx).
     pub fn get(&self, alpha_idx: usize, time_idx: usize) -> f64 {
+        if alpha_idx >= self.n_alphas() || time_idx >= self.n_times() {
+            return f64::NAN;
+        }
         self.gap_values[alpha_idx * self.n_times() + time_idx]
     }
 

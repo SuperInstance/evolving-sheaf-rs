@@ -55,14 +55,14 @@ impl SpectralGapTracker {
 
     /// Track the spectral gap over [t0, t1] with n_steps steps.
     pub fn track(&self, t0: f64, t1: f64, n_steps: usize) -> GapTrajectory {
-        let n_points = n_steps + 1;
+        let n_points = n_steps.saturating_add(1);
         let dt = if n_steps > 0 {
             (t1 - t0) / n_steps as f64
         } else {
             0.0
         };
 
-        let mut points = Vec::with_capacity(n_points);
+        let mut points = Vec::with_capacity(n_points.min(1 << 20));
         let mut min_gap = f64::MAX;
         let mut max_gap = 0.0_f64;
         let mut prev_gap = -1.0;
@@ -74,14 +74,19 @@ impl SpectralGapTracker {
             let sp = compute_spectrum(&self.g, &self.cfg, self.flow, t);
             let gap = sp.lambda1;
 
-            if gap < min_gap {
+            // A gap that is not known makes the extremes not known.
+            if gap.is_nan() || gap < min_gap {
                 min_gap = gap;
             }
-            if gap > max_gap {
+            if gap.is_nan() || gap > max_gap {
                 max_gap = gap;
             }
 
-            let gap_rate = if i > 0 { (gap - prev_gap) / dt } else { 0.0 };
+            let gap_rate = if i > 0 && dt != 0.0 {
+                (gap - prev_gap) / dt
+            } else {
+                0.0
+            };
 
             let phase_transition = if i > 1 {
                 prev_rate * gap_rate < -1e-12
@@ -123,6 +128,8 @@ impl SpectralGapTracker {
         let traj = self.track(t0, t1, n_steps);
         if traj.max_gap > 0.0 {
             traj.total_change / traj.max_gap
+        } else if traj.max_gap.is_nan() {
+            f64::NAN
         } else {
             0.0
         }
@@ -145,7 +152,7 @@ pub struct PhaseTransition {
 /// Detect all phase transitions in a gap trajectory.
 pub fn detect_phase_transitions(traj: &GapTrajectory) -> Vec<PhaseTransition> {
     let mut transitions = Vec::new();
-    for i in 1..traj.points.len() - 1 {
+    for i in 1..traj.points.len().saturating_sub(1) {
         let before = traj.points[i - 1].gap_rate;
         let after = traj.points[i].gap_rate;
         if before * after < -1e-12 {
@@ -344,7 +351,7 @@ mod tests {
         let expander = Graph::expander(10);
         let cfg = SheafConfig::linear(1.0, 1.0);
 
-        let ct = SpectralGapTracker::new(cycle, cfg.clone(), flow_sinusoidal).track(0.0, 10.0, 200);
+        let ct = SpectralGapTracker::new(cycle, cfg, flow_sinusoidal).track(0.0, 10.0, 200);
         let et = SpectralGapTracker::new(expander, cfg, flow_sinusoidal).track(0.0, 10.0, 200);
 
         // Expanders resist gap erosion — relative change less than cycles.

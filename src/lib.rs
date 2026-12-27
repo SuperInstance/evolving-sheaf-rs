@@ -27,4 +27,8 @@ pub use stability::*;
 pub use trajectory::*;
 
 /// Version of the evolving-sheaf library.
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
