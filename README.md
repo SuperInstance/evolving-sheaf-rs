@@ -6,12 +6,32 @@
 
 ---
 
+## What it computes
+
+A weighted graph Laplacian in which each edge has weight `(R(flow) * w)^2`, its eigenvalues, and how the spectral gap moves over time. The "restriction map" `R` is one number per edge, so this is the scalar case of a sheaf Laplacian; vector-valued stalks are not supported.
+
+`lambda1` is the second smallest eigenvalue (0 for a graph in pieces) and `lambda2` the third. A "phase transition" is a point where the gap turns from rising to falling or back. An edge naming a missing vertex, a non-finite weight or a graph with fewer than two vertices gives NaN ("not known").
+
 ## Quick Start
 
-```bash
-git clone https://github.com/SuperInstance/evolving-sheaf-rs
-cd evolving-sheaf-rs
+```rust
+use evolving_sheaf::{compute_spectrum, flow_constant, Graph, SheafConfig};
+
+let sp = compute_spectrum(&Graph::cycle(4), &SheafConfig::default(), flow_constant, 0.0);
+assert!((sp.lambda1 - 2.0).abs() < 1e-9);
 ```
+
+## Install
+
+```bash
+cargo add evolving-sheaf
+```
+
+Published versions are listed on crates.io (see crates.io).
+
+## Version history
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## About
 

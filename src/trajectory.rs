@@ -1,6 +1,6 @@
+use crate::flow::FlowFn;
 use crate::graph::Graph;
 use crate::sheaf::SheafConfig;
-use crate::flow::FlowFn;
 use crate::spectrum::compute_spectrum;
 
 /// A single point in a spectral gap trajectory.
@@ -55,10 +55,14 @@ impl SpectralGapTracker {
 
     /// Track the spectral gap over [t0, t1] with n_steps steps.
     pub fn track(&self, t0: f64, t1: f64, n_steps: usize) -> GapTrajectory {
-        let n_points = n_steps + 1;
-        let dt = if n_steps > 0 { (t1 - t0) / n_steps as f64 } else { 0.0 };
+        let n_points = n_steps.saturating_add(1);
+        let dt = if n_steps > 0 {
+            (t1 - t0) / n_steps as f64
+        } else {
+            0.0
+        };
 
-        let mut points = Vec::with_capacity(n_points);
+        let mut points = Vec::with_capacity(n_points.min(1 << 20));
         let mut min_gap = f64::MAX;
         let mut max_gap = 0.0_f64;
         let mut prev_gap = -1.0;
@@ -70,10 +74,15 @@ impl SpectralGapTracker {
             let sp = compute_spectrum(&self.g, &self.cfg, self.flow, t);
             let gap = sp.lambda1;
 
-            if gap < min_gap { min_gap = gap; }
-            if gap > max_gap { max_gap = gap; }
+            // A gap that is not known makes the extremes not known.
+            if gap.is_nan() || gap < min_gap {
+                min_gap = gap;
+            }
+            if gap.is_nan() || gap > max_gap {
+                max_gap = gap;
+            }
 
-            let gap_rate = if i > 0 {
+            let gap_rate = if i > 0 && dt != 0.0 {
                 (gap - prev_gap) / dt
             } else {
                 0.0
@@ -119,6 +128,8 @@ impl SpectralGapTracker {
         let traj = self.track(t0, t1, n_steps);
         if traj.max_gap > 0.0 {
             traj.total_change / traj.max_gap
+        } else if traj.max_gap.is_nan() {
+            f64::NAN
         } else {
             0.0
         }
@@ -141,7 +152,7 @@ pub struct PhaseTransition {
 /// Detect all phase transitions in a gap trajectory.
 pub fn detect_phase_transitions(traj: &GapTrajectory) -> Vec<PhaseTransition> {
     let mut transitions = Vec::new();
-    for i in 1..traj.points.len() - 1 {
+    for i in 1..traj.points.len().saturating_sub(1) {
         let before = traj.points[i - 1].gap_rate;
         let after = traj.points[i].gap_rate;
         if before * after < -1e-12 {
@@ -159,8 +170,8 @@ pub fn detect_phase_transitions(traj: &GapTrajectory) -> Vec<PhaseTransition> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::Graph;
     use crate::flow::*;
+    use crate::graph::Graph;
 
     #[test]
     fn test_static_no_transitions() {
@@ -202,8 +213,12 @@ mod tests {
         let traj1 = t1.track(0.0, 10.0, 100);
         let traj2 = t2.track(0.0, 10.0, 100);
 
-        assert!(traj2.total_change > traj1.total_change,
-                "larger α → more total change: {} vs {}", traj2.total_change, traj1.total_change);
+        assert!(
+            traj2.total_change > traj1.total_change,
+            "larger α → more total change: {} vs {}",
+            traj2.total_change,
+            traj1.total_change
+        );
     }
 
     #[test]
@@ -222,7 +237,10 @@ mod tests {
         let cfg = SheafConfig::linear(1.0, 1.0);
         let tracker = SpectralGapTracker::new(g, cfg, flow_sinusoidal);
         let traj = tracker.track(0.0, 30.0, 500);
-        assert!(traj.n_transitions >= 1, "sinusoidal causes ≥1 phase transition");
+        assert!(
+            traj.n_transitions >= 1,
+            "sinusoidal causes ≥1 phase transition"
+        );
     }
 
     #[test]
@@ -231,7 +249,10 @@ mod tests {
         let cfg = SheafConfig::linear(1.0, 0.5);
         let tracker = SpectralGapTracker::new(g, cfg, flow_sinusoidal);
         let traj = tracker.track(0.0, 10.0, 100);
-        assert!((traj.points[0].gap_rate).abs() < 1e-12, "first point rate = 0");
+        assert!(
+            (traj.points[0].gap_rate).abs() < 1e-12,
+            "first point rate = 0"
+        );
     }
 
     #[test]
@@ -253,7 +274,10 @@ mod tests {
 
         let pos = traj.points.iter().filter(|p| p.gap_rate > 0.01).count();
         let neg = traj.points.iter().filter(|p| p.gap_rate < -0.01).count();
-        assert!(pos > 0 && neg > 0, "gap rate has both positive/negative phases");
+        assert!(
+            pos > 0 && neg > 0,
+            "gap rate has both positive/negative phases"
+        );
     }
 
     #[test]
@@ -273,10 +297,16 @@ mod tests {
         let tracker = SpectralGapTracker::new(g, cfg, flow_sinusoidal);
         let traj = tracker.track(0.0, 10.0, 1000);
 
-        let max_jump = traj.points.windows(2)
+        let max_jump = traj
+            .points
+            .windows(2)
             .map(|w| (w[1].gap - w[0].gap).abs())
             .fold(0.0_f64, f64::max);
-        assert!(max_jump < 0.5, "gap changes smoothly: max_jump={}", max_jump);
+        assert!(
+            max_jump < 0.5,
+            "gap changes smoothly: max_jump={}",
+            max_jump
+        );
     }
 
     #[test]
@@ -304,12 +334,13 @@ mod tests {
         let lcfg = SheafConfig::linear(1.0, 0.5);
         let ncfg = SheafConfig::nonlinear(1.0, crate::sheaf::NonlinearFn::Sigmoid, 2.0);
 
-        let lt = SpectralGapTracker::new(g.clone(), lcfg, flow_sinusoidal)
-            .track(0.0, 10.0, 100);
-        let nt = SpectralGapTracker::new(g, ncfg, flow_sinusoidal)
-            .track(0.0, 10.0, 100);
+        let lt = SpectralGapTracker::new(g.clone(), lcfg, flow_sinusoidal).track(0.0, 10.0, 100);
+        let nt = SpectralGapTracker::new(g, ncfg, flow_sinusoidal).track(0.0, 10.0, 100);
 
-        let any_diff = lt.points.iter().zip(nt.points.iter())
+        let any_diff = lt
+            .points
+            .iter()
+            .zip(nt.points.iter())
             .any(|(lp, np)| (lp.gap - np.gap).abs() > 0.05);
         assert!(any_diff, "nonlinear dynamics differ from linear");
     }
@@ -320,10 +351,8 @@ mod tests {
         let expander = Graph::expander(10);
         let cfg = SheafConfig::linear(1.0, 1.0);
 
-        let ct = SpectralGapTracker::new(cycle, cfg.clone(), flow_sinusoidal)
-            .track(0.0, 10.0, 200);
-        let et = SpectralGapTracker::new(expander, cfg, flow_sinusoidal)
-            .track(0.0, 10.0, 200);
+        let ct = SpectralGapTracker::new(cycle, cfg, flow_sinusoidal).track(0.0, 10.0, 200);
+        let et = SpectralGapTracker::new(expander, cfg, flow_sinusoidal).track(0.0, 10.0, 200);
 
         // Expanders resist gap erosion — relative change less than cycles.
         // Key result: expanders ≈ 0.24, cycles ≈ 0.50 relative change.
@@ -332,9 +361,12 @@ mod tests {
         assert!(et.min_gap > 0.0, "expander gap stays positive");
         assert!(ct.min_gap > 0.0, "cycle gap stays positive");
         // Expander should have smaller or comparable relative change
-        assert!(exp_rel <= cycle_rel + 0.1,
-                "expander resists gap erosion: exp_rel={:.4}, cycle_rel={:.4}",
-                exp_rel, cycle_rel);
+        assert!(
+            exp_rel <= cycle_rel + 0.1,
+            "expander resists gap erosion: exp_rel={:.4}, cycle_rel={:.4}",
+            exp_rel,
+            cycle_rel
+        );
     }
 
     #[test]
@@ -358,7 +390,10 @@ mod tests {
         let tracker = SpectralGapTracker::new(g, cfg, flow_constant);
         let traj = tracker.track(0.0, 10.0, 100);
         let transitions = detect_phase_transitions(&traj);
-        assert!(transitions.is_empty(), "static: no phase transitions detected");
+        assert!(
+            transitions.is_empty(),
+            "static: no phase transitions detected"
+        );
     }
 
     #[test]

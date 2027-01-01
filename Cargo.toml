@@ -1,7 +1,10 @@
 [package]
 license = "MIT"
 name = "evolving-sheaf"
-version = "0.1.0"
+version = "0.2.0"
+description = "Spectral gap of a graph Laplacian whose edge weights change over time"
+repository = "https://github.com/SuperInstance/evolving-sheaf-rs"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/"]
 edition = "2021"
 
 [dependencies]
