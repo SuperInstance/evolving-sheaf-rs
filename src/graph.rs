@@ -79,9 +79,10 @@ mod tests {
         let g = Graph::cycle(4);
         assert_eq!(g.n_vertices, 4);
         assert_eq!(g.n_edges, 4);
-        for i in 0..4 {
-            assert_eq!(g.edges[i].src, i);
-            assert_eq!(g.edges[i].dst, (i + 1) % 4);
+        assert_eq!(g.edges.len(), 4);
+        for (i, edge) in g.edges.iter().enumerate() {
+            assert_eq!(edge.src, i);
+            assert_eq!(edge.dst, (i + 1) % 4);
         }
     }
 
